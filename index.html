@@ -3,887 +3,336 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Punjab Elections Intelligence & Voting Pattern Dashboard (TCPD)</title>
-  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <title>Punjab Assembly Elections — Interactive Drill-Down Dashboard</title>
+
+  <!-- Libraries for client-side .csv.gz decompression & parsing -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
   <style>
     :root {
       --bg: #0f172a;
       --surface: #1e293b;
-      --card: #ffffff;
-      --card-alt: #f8fafc;
-      --primary: #2563eb;
-      --primary-dark: #1d4ed8;
-      --accent: #f59e0b;
-      --success: #10b981;
-      --danger: #ef4444;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
+      --surface-hover: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --green-border: #10b981;
+      --green-active: #059669;
+      --accent: #38bdf8;
     }
-    * { box-sizing: border-box; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      margin: 0;
-      background: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
       color: var(--text);
+      padding: 24px;
+      line-height: 1.5;
     }
-    /* Top Hero Header */
-    .hero {
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%);
-      color: #fff;
-      padding: 22px 28px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
-    }
-    .hero-inner {
-      max-width: 1480px;
-      margin: auto;
+
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+
+    h1 { font-size: 1.5rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; }
+
+    .upload-fallback {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+
+    .status-bar {
+      background: var(--surface);
+      border-left: 4px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 24px;
+      font-size: 0.92rem;
+    }
+
+    /* Step Sections */
+    .step-section {
+      margin-bottom: 28px;
+      animation: fadeSlideIn 0.3s ease forwards;
+    }
+
+    .step-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+
+    /* Step 1: Region Buttons */
+    .region-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
     }
-    .hero h1 { margin: 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
-    .hero p { margin: 4px 0 0; font-size: 0.88rem; color: #cbd5e1; }
-    .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-    .btn {
-      border: none;
-      padding: 9px 16px;
-      border-radius: 7px;
-      font-weight: 600;
-      font-size: 0.84rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .btn-reset { background: #ef4444; color: #fff; }
-    .btn-reset:hover { background: #dc2626; }
-    .btn-export { background: #10b981; color: #fff; }
-    .btn-export:hover { background: #059669; }
 
-    .container { max-width: 1480px; margin: 20px auto; padding: 0 20px; }
-
-    #statusBanner {
-      padding: 11px 16px;
-      border-radius: 8px;
-      margin-bottom: 18px;
-      font-weight: 600;
-      font-size: 0.88rem;
-      background: #fef3c7;
-      color: #92400e;
-      border: 1px solid #fde68a;
-    }
-
-    /* Filter Studio */
-    .filter-panel {
-      background: var(--card);
-      padding: 18px;
-      border-radius: 12px;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
-      margin-bottom: 20px;
+    .region-btn {
+      background: var(--surface);
       border: 1px solid var(--border);
+      color: var(--text);
+      padding: 18px 20px;
+      border-radius: 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.2s ease;
     }
-    .filter-header {
+
+    .region-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+    .region-btn.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    .region-btn h3 { font-size: 1.15rem; margin-bottom: 4px; }
+    .region-btn span { font-size: 0.85rem; color: var(--muted); }
+
+    /* Step 2: Green District Index Slots */
+    .district-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .district-slot {
+      background: var(--green-bg);
+      border: 1.5px solid var(--green-border);
+      color: #ecfdf5;
+      padding: 14px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s ease;
+      animation: flashGreen 0.35s ease;
+    }
+
+    .district-slot:hover {
+      background: rgba(16, 185, 129, 0.28);
+      transform: translateY(-2px);
+    }
+
+    .district-slot.active {
+      background: var(--green-active);
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.45);
+    }
+
+    .district-slot .dist-name { font-weight: 700; font-size: 0.98rem; display: block; }
+    .district-slot .dist-meta { font-size: 0.78rem; opacity: 0.85; }
+
+    /* Step 3: Constituencies with Election Year Dropdowns */
+    .constituency-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .ac-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      transition: border-color 0.2s ease;
+      animation: flashCard 0.35s ease;
+    }
+
+    .ac-card.active {
+      border-color: var(--accent);
+      background: #1e2d44;
+    }
+
+    .ac-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border);
+      align-items: baseline;
+      margin-bottom: 10px;
     }
-    .filter-header h2 { margin: 0; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em; color: #334155; }
-    .filter-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-      gap: 11px;
-    }
-    .filter-group { display: flex; flex-direction: column; }
-    .filter-group label {
-      font-size: 0.71rem;
-      font-weight: 700;
-      color: #475569;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-      margin-bottom: 4px;
-    }
-    select, input[type="text"], input[type="number"] {
-      padding: 7px 9px;
-      border: 1px solid #cbd5e1;
+
+    .ac-name { font-weight: 700; font-size: 1.02rem; }
+    .ac-no { font-size: 0.8rem; color: var(--muted); }
+
+    select.year-dropdown {
+      width: 100%;
+      padding: 10px 12px;
       border-radius: 6px;
-      font-size: 0.84rem;
-      background: #fff;
+      background: var(--bg);
       color: var(--text);
-    }
-    select:focus, input:focus { outline: 2px solid var(--primary); border-color: transparent; }
-    select.active-filter { border-color: var(--primary); background: #eff6ff; font-weight: 600; }
-
-    /* KPI Strip */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-    .kpi-card {
-      background: var(--card);
-      padding: 15px 17px;
-      border-radius: 11px;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
       border: 1px solid var(--border);
-      border-top: 4px solid var(--primary);
+      font-size: 0.9rem;
+      cursor: pointer;
     }
-    .kpi-card.amber { border-top-color: #f59e0b; }
-    .kpi-card.green { border-top-color: #10b981; }
-    .kpi-card.purple { border-top-color: #7c3aed; }
-    .kpi-card.rose { border-top-color: #e11d48; }
-    .kpi-label { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
-    .kpi-val { font-size: 1.48rem; font-weight: 800; margin: 5px 0 3px; color: #0f172a; }
-    .kpi-sub { font-size: 0.78rem; color: #475569; }
 
-    /* Chart Layout */
-    .chart-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
-      margin-bottom: 22px;
-    }
-    .chart-card {
-      background: var(--card);
-      padding: 14px;
+    select.year-dropdown:focus { outline: none; border-color: var(--accent); }
+
+    /* Step 4: Top 4 Candidates Results Panel */
+    .results-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 12px;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
-      border: 1px solid var(--border);
-      min-height: 390px;
+      padding: 22px;
+      animation: fadeSlideIn 0.3s ease;
     }
-    .chart-card.full-span { grid-column: 1 / -1; min-height: 430px; }
 
-    /* Data Table & Search Bar */
-    .table-card {
-      background: var(--card);
-      padding: 18px;
-      border-radius: 12px;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
-      border: 1px solid var(--border);
-    }
-    .table-toolbar {
+    .results-header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-bottom: 14px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
     }
-    .table-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .table-wrap { overflow-x: auto; max-height: 620px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
-    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th {
-      background: #f8fafc;
+
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 10px; }
+    .pill {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .pill strong { color: var(--text); }
+
+    .candidates-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+    }
+
+    .candidate-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      position: relative;
+    }
+
+    .candidate-card.rank-1 { border-top: 4px solid #10b981; }
+    .candidate-card.rank-2 { border-top: 4px solid #38bdf8; }
+    .candidate-card.rank-3 { border-top: 4px solid #f59e0b; }
+    .candidate-card.rank-4 { border-top: 4px solid #94a3b8; }
+
+    .rank-badge {
+      display: inline-block;
+      font-size: 0.75rem;
       font-weight: 700;
-      color: #334155;
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      cursor: pointer;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+      background: var(--surface);
     }
-    th:hover { background: #e2e8f0; }
-    tr:hover { background: #f8fafc; }
 
-    /* Badges & Swing Pills */
-    .badge { padding: 2px 8px; border-radius: 999px; font-size: 0.73rem; font-weight: 700; background: #e2e8f0; color: #334155; }
-    .badge-win { background: #dcfce7; color: #166534; }
-    .badge-tc { background: #fef3c7; color: #92400e; }
-    .badge-inc { background: #dbeafe; color: #1e40af; }
-    .swing-pos { color: #059669; font-weight: 700; }
-    .swing-neg { color: #dc2626; font-weight: 700; }
-    .swing-neu { color: #64748b; }
+    .rank-1 .rank-badge { background: rgba(16, 185, 129, 0.2); color: #34d399; }
 
-    @media (max-width: 980px) {
-      .chart-grid { grid-template-columns: 1fr; }
+    .cand-name { font-size: 1.05rem; font-weight: 700; margin-bottom: 4px; }
+    .cand-party {
+      display: inline-block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .vote-bar-bg {
+      width: 100%;
+      height: 8px;
+      background: var(--surface);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    .vote-bar-fill {
+      height: 100%;
+      background: var(--green-border);
+      border-radius: 4px;
+    }
+
+    .cand-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .cand-stats strong { color: var(--text); font-size: 0.95rem; }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes flashGreen {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    @keyframes flashCard {
+      0% { border-color: var(--accent); }
+      100% { border-color: var(--border); }
     }
   </style>
 </head>
 <body>
-
-<div class="hero">
-  <div class="hero-inner">
-    <div>
-      <h1>🗳️ Punjab Assembly Elections: Multi-Dimensional Intelligence Dashboard</h1>
-      <p>Constituency Voting Patterns • Party Strength Matrices • Turncoat Analytics • Election-over-Election Vote Swing (TCPD Dataset)</p>
-    </div>
-    <div class="hero-actions">
-      <button class="btn btn-export" id="exportBtn">⬇ Export Filtered CSV</button>
-      <button class="btn btn-reset" id="resetBtn">↺ Reset All Filters</button>
-    </div>
-  </div>
-</div>
-
-<div class="container">
-  <div id="statusBanner">Fetching and decompressing <code>TCPD_AE_Punjab_2026-5-23.csv.gz</code>...</div>
-
-  <!-- 14 Bidirectional Cascading Filters -->
-  <div class="filter-panel">
-    <div class="filter-header">
-      <h2>🎛️ Cascading Multi-Aspect Filter Studio (14 Dimensions)</h2>
-      <span style="font-size:0.78rem; color:var(--muted);" id="activeFilterSummary">Showing latest election year</span>
-    </div>
-    <div class="filter-grid">
-      <div class="filter-group"><label for="fYear">1. Election Year</label><select id="fYear"></select></div>
-      <div class="filter-group"><label for="fDelim">2. Delimitation Era</label><select id="fDelim"></select></div>
-      <div class="filter-group"><label for="fSubRegion">3. Sub-Region</label><select id="fSubRegion"></select></div>
-      <div class="filter-group"><label for="fDistrict">4. District</label><select id="fDistrict"></select></div>
-      <div class="filter-group"><label for="fConst">5. Assembly Constituency</label><select id="fConst"></select></div>
-      <div class="filter-group"><label for="fConstType">6. Seat Category</label><select id="fConstType"></select></div>
-      <div class="filter-group"><label for="fParty">7. Political Party</label><select id="fParty"></select></div>
-      <div class="filter-group"><label for="fPartyType">8. Party Classification</label><select id="fPartyType"></select></div>
-      <div class="filter-group"><label for="fPosTier">9. Result / Position Tier</label><select id="fPosTier"></select></div>
-      <div class="filter-group"><label for="fTurncoat">10. Turncoat Status</label><select id="fTurncoat"></select></div>
-      <div class="filter-group"><label for="fIncumbent">11. Incumbent Status</label><select id="fIncumbent"></select></div>
-      <div class="filter-group"><label for="fRecontest">12. Recontest Status</label><select id="fRecontest"></select></div>
-      <div class="filter-group"><label for="fSex">13. Candidate Gender</label><select id="fSex"></select></div>
-      <div class="filter-group"><label for="fEdu">14. Education Level</label><select id="fEdu"></select></div>
-    </div>
-  </div>
-
-  <!-- 6 Executive KPI Cards -->
-  <div class="kpi-grid">
-    <div class="kpi-card">
-      <div class="kpi-label">Constituencies & Electors</div>
-      <div class="kpi-val" id="kSeats">-</div>
-      <div class="kpi-sub" id="kElectors">-</div>
-    </div>
-    <div class="kpi-card green">
-      <div class="kpi-label">Avg Voter Turnout</div>
-      <div class="kpi-val" id="kTurnout">-</div>
-      <div class="kpi-sub" id="kValidVotes">-</div>
-    </div>
-    <div class="kpi-card amber">
-      <div class="kpi-label">Turncoat Matrix Summary</div>
-      <div class="kpi-val" id="kTurncoats">-</div>
-      <div class="kpi-sub" id="kTurncoatWinRate">-</div>
-    </div>
-    <div class="kpi-card purple">
-      <div class="kpi-label">Avg Party Vote Share %</div>
-      <div class="kpi-val" id="kAvgVotePct">-</div>
-      <div class="kpi-sub" id="kAvgSwing">-</div>
-    </div>
-    <div class="kpi-card rose">
-      <div class="kpi-label">Avg Victory Margin</div>
-      <div class="kpi-val" id="kMargin">-</div>
-      <div class="kpi-sub" id="kEnop">-</div>
-    </div>
-  </div>
-
-  <!-- Interactive Visualizations -->
-  <div class="chart-grid">
-    <!-- Row 1: Party Vote Share % & Seats Won -->
-    <div class="chart-card" id="chartVoteShare"></div>
-    <div class="chart-card" id="chartSeats"></div>
-
-    <!-- Row 2: Election-over-Election Vote Share Change (Swing %) -->
-    <div class="chart-card full-span" id="chartVoteSwing"></div>
-
-    <!-- Row 3: Party Strength Heatmap by Sub-Region / District / Constituency -->
-    <div class="chart-card full-span" id="chartStrengthMatrix"></div>
-
-    <!-- Row 4: Turncoat Matrix Across Elections & Historical Turnout Trend -->
-    <div class="chart-card" id="chartTurncoatMatrix"></div>
-    <div class="chart-card" id="chartTurnoutTrend"></div>
-
-    <!-- Row 5: Constituency-Wise Candidate Vote % Breakdown & Winner vs Runner-Up Gap -->
-    <div class="chart-card full-span" id="chartConstBreakdown"></div>
-  </div>
-
-  <!-- Master Candidate & Constituency Table -->
-  <div class="table-card">
-    <div class="table-toolbar">
+  <div class="container">
+    <header>
       <div>
-        <h3 style="margin:0; font-size:1.05rem;">📋 Candidate & Party Vote Share Explorer (with Swing vs. Previous Election)</h3>
-        <span style="font-size:0.8rem; color:var(--muted);" id="tableCount">Loading records...</span>
+        <h1>Punjab Assembly Elections Explorer</h1>
+        <p class="subtitle">Region &rarr; District Index &rarr; Constituency History &rarr; Top 4 Candidates</p>
       </div>
-      <div class="table-controls">
-        <input type="text" id="searchInput" placeholder="Search candidate, party, or seat..." style="width:230px;" />
-        <input type="number" id="minVotePctInput" placeholder="Min Vote % (e.g. 10)" min="0" max="100" step="1" style="width:155px;" />
+      <div class="upload-fallback">
+        <label for="localFile">Manual CSV / .gz:</label>
+        <input type="file" id="localFile" accept=".csv,.gz" />
       </div>
+    </header>
+
+    <div id="statusBar" class="status-bar">
+      Loading <strong>TCPD_AE_Punjab_2026-5-23.csv.gz</strong>...
     </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Year</th>
-            <th>Pos</th>
-            <th>Constituency</th>
-            <th>District</th>
-            <th>Sub-Region</th>
-            <th>Type</th>
-            <th>Candidate</th>
-            <th>Party</th>
-            <th>Votes</th>
-            <th>Vote %</th>
-            <th>Prev Election %</th>
-            <th>Change (Δ%)</th>
-            <th>Margin</th>
-            <th>Turnout %</th>
-            <th>Flags</th>
-            <th>Education / Prof</th>
-          </tr>
-        </thead>
-        <tbody id="tableBody"></tbody>
-      </table>
-    </div>
-  </div>
-</div>
 
-<script>
-const FILE_NAME = 'TCPD_AE_Punjab_2026-5-23.csv.gz';
-let fullData = [];
-let currentFiltered = [];
+    <!-- STEP 1: REGIONS -->
+    <section id="regionSection" class="step-section" style="display:none;">
+      <div class="step-title">Step 1: Select Punjab Region</div>
+      <div id="regionGrid" class="region-grid"></div>
+    </section>
 
-const filterConfigs = [
-  { id: 'fYear', col: 'Year', label: 'All Years', isNum: true },
-  { id: 'fDelim', col: 'DelimID', label: 'All Delimitations', isNum: true },
-  { id: 'fSubRegion', col: 'Sub_Region', label: 'All Sub-Regions' },
-  { id: 'fDistrict', col: 'District_Name', label: 'All Districts' },
-  { id: 'fConst', col: 'Constituency_Name', label: 'All Constituencies' },
-  { id: 'fConstType', col: 'Constituency_Type', label: 'All Seat Types' },
-  { id: 'fParty', col: 'Party', label: 'All Parties' },
-  { id: 'fPartyType', col: 'Party_Type_TCPD', label: 'All Party Types' },
-  { id: 'fPosTier', col: 'Position_Tier', label: 'All Positions' },
-  { id: 'fTurncoat', col: 'Turncoat_Clean', label: 'All (Turncoat)' },
-  { id: 'fIncumbent', col: 'Incumbent_Clean', label: 'All (Incumbent)' },
-  { id: 'fRecontest', col: 'Recontest_Clean', label: 'All (Recontest)' },
-  { id: 'fSex', col: 'Sex', label: 'All Genders' },
-  { id: 'fEdu', col: 'MyNeta_education', label: 'All Education' }
-];
+    <!-- STEP 2: DISTRICTS (GREEN SLOTS INDEX) -->
+    <section id="districtSection" class="step-section" style="display:none;">
+      <div class="step-title">Step 2: Select District (Green Index Slots)</div>
+      <div id="districtGrid" class="district-grid"></div>
+    </section>
 
-function cleanBool(val) {
-  if (val === true || val === 'True' || val === 'TRUE' || val === '1') return 'Yes';
-  if (val === false || val === 'False' || val === 'FALSE' || val === '0') return 'No';
-  return 'Unknown';
-}
+    <!-- STEP 3: CONSTITUENCIES + DROPDOWN OF ELECTION YEARS -->
+    <section id="constituencySection" class="step-section" style="display:none;">
+      <div class="step-title">Step 3: Select Constituency &amp; Election Year</div>
+      <div id="constituencyGrid" class="constituency-grid"></div>
+    </section>
 
-function getPosTier(pos) {
-  const p = parseInt(pos);
-  if (p === 1) return '1. Winner (#1)';
-  if (p === 2) return '2. Runner-Up (#2)';
-  if (p === 3) return '3. Third Place (#3)';
-  if (p > 3) return '4. Other Candidates (#4+)';
-  return 'Unknown';
-}
-
-// Compute election-over-election party vote share delta per constituency
-function enrichDataset(rows) {
-  const cleaned = rows
-    .filter(r => r.Candidate && r.Candidate.trim() !== 'None Of The Above' && r.Year)
-    .map(r => {
-      const yr = parseInt(r.Year);
-      const pos = parseInt(r.Position) || 999;
-      return {
-        ...r,
-        Year: String(yr),
-        YearNum: yr,
-        DelimID: r.DelimID ? String(parseInt(r.DelimID)) : 'Unknown',
-        Sub_Region: (r.Sub_Region || 'Unknown').trim(),
-        District_Name: (r.District_Name || 'Unknown').trim(),
-        Constituency_Name: (r.Constituency_Name || 'Unknown').trim(),
-        Constituency_Type: (r.Constituency_Type || 'GEN').trim(),
-        Party: (r.Party || 'IND').trim(),
-        Party_Type_TCPD: (r.Party_Type_TCPD || 'Unclassified').trim(),
-        Sex: (r.Sex || 'Unknown').trim(),
-        MyNeta_education: (r.MyNeta_education || 'Not Specified').trim(),
-        TCPD_Prof_Main: (r.TCPD_Prof_Main || 'Not Specified').trim(),
-        Turncoat_Clean: cleanBool(r.Turncoat),
-        Incumbent_Clean: cleanBool(r.Incumbent),
-        Recontest_Clean: cleanBool(r.Recontest),
-        PositionNum: pos,
-        Position_Tier: getPosTier(pos),
-        VotesNum: parseFloat(r.Votes) || 0,
-        VoteShareNum: parseFloat(r.Vote_Share_Percentage) || 0,
-        TurnoutNum: parseFloat(r.Turnout_Percentage) || 0,
-        MarginNum: parseFloat(r.Margin) || 0,
-        MarginPctNum: parseFloat(r.Margin_Percentage) || 0,
-        ElectorsNum: parseFloat(r.Electors) || 0,
-        ValidVotesNum: parseFloat(r.Valid_Votes) || 0,
-        EnopNum: parseFloat(r.ENOP) || 0
-      };
-    });
-
-  // Sort chronological election years to map previous election year
-  const sortedYears = [...new Set(cleaned.map(r => r.YearNum))].sort((a, b) => a - b);
-  const prevYearMap = {};
-  sortedYears.forEach((y, idx) => {
-    prevYearMap[y] = idx > 0 ? sortedYears[idx - 1] : null;
-  });
-
-  // Index party vote share by (YearNum + Normalized Constituency Name + Party) and fallback by Constituency_No
-  const lookupByName = new Map();
-  const lookupByNo = new Map();
-
-  cleaned.forEach(r => {
-    if (r.Party === 'IND') return; // Independents don't carry party swing across elections
-    const normConst = r.Constituency_Name.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const keyName = `${r.YearNum}_${normConst}_${r.Party}`;
-    const keyNo = `${r.YearNum}_${r.Constituency_No}_${r.Party}`;
-    // Keep highest vote share if multiple candidates ran under same label
-    if (!lookupByName.has(keyName) || r.VoteShareNum > lookupByName.get(keyName)) {
-      lookupByName.set(keyName, r.VoteShareNum);
-    }
-    if (!lookupByNo.has(keyNo) || r.VoteShareNum > lookupByNo.get(keyNo)) {
-      lookupByNo.set(keyNo, r.VoteShareNum);
-    }
-  });
-
-  cleaned.forEach(r => {
-    const prevYr = prevYearMap[r.YearNum];
-    if (!prevYr || r.Party === 'IND') {
-      r.PrevVoteShare = null;
-      r.VoteSwing = null;
-      return;
-    }
-    const normConst = r.Constituency_Name.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const keyName = `${prevYr}_${normConst}_${r.Party}`;
-    const keyNo = `${prevYr}_${r.Constituency_No}_${r.Party}`;
-
-    if (lookupByName.has(keyName)) {
-      r.PrevVoteShare = lookupByName.get(keyName);
-      r.VoteSwing = +(r.VoteShareNum - r.PrevVoteShare).toFixed(2);
-    } else if (lookupByNo.has(keyNo)) {
-      r.PrevVoteShare = lookupByNo.get(keyNo);
-      r.VoteSwing = +(r.VoteShareNum - r.PrevVoteShare).toFixed(2);
-    } else {
-      r.PrevVoteShare = null;
-      r.VoteSwing = null;
-    }
-  });
-
-  return cleaned;
-}
-
-// Bidirectional cascading filter engine
-function updateCascadingOptions() {
-  let activeCount = 0;
-  filterConfigs.forEach(target => {
-    const el = document.getElementById(target.id);
-    const currentVal = el.value || 'ALL';
-
-    const subset = fullData.filter(row => {
-      return filterConfigs.every(other => {
-        if (other.id === target.id) return true;
-        const sel = document.getElementById(other.id).value;
-        return !sel || sel === 'ALL' || row[other.col] === sel;
-      });
-    });
-
-    let uniqueVals = [...new Set(subset.map(r => r[target.col]).filter(Boolean))];
-    if (target.isNum) {
-      uniqueVals.sort((a, b) => Number(b) - Number(a));
-    } else {
-      uniqueVals.sort((a, b) => a.localeCompare(b));
-    }
-
-    el.innerHTML = `<option value="ALL">${target.label} (${uniqueVals.length})</option>` +
-      uniqueVals.map(v => `<option value="${v}">${v}</option>`).join('');
-
-    if (uniqueVals.includes(currentVal)) {
-      el.value = currentVal;
-    } else {
-      el.value = 'ALL';
-    }
-
-    if (el.value !== 'ALL') {
-      el.classList.add('active-filter');
-      activeCount++;
-    } else {
-      el.classList.remove('active-filter');
-    }
-  });
-
-  document.getElementById('activeFilterSummary').textContent =
-    activeCount > 0 ? `${activeCount} active filter(s) applied across cascading dimensions` : 'Showing all election years & dimensions';
-}
-
-function getFilteredData() {
-  const searchStr = document.getElementById('searchInput').value.trim().toLowerCase();
-  const minVotePct = parseFloat(document.getElementById('minVotePctInput').value);
-
-  return fullData.filter(row => {
-    const matchesDropdowns = filterConfigs.every(f => {
-      const val = document.getElementById(f.id).value;
-      return !val || val === 'ALL' || row[f.col] === val;
-    });
-    if (!matchesDropdowns) return false;
-
-    if (!isNaN(minVotePct) && row.VoteShareNum < minVotePct) return false;
-
-    if (searchStr) {
-      const hay = `${row.Candidate} ${row.Party} ${row.Constituency_Name} ${row.District_Name} ${row.Sub_Region}`.toLowerCase();
-      if (!hay.includes(searchStr)) return false;
-    }
-    return true;
-  });
-}
-
-function renderDashboard() {
-  const dff = getFilteredData();
-  currentFiltered = dff;
-  const winners = dff.filter(r => r.PositionNum === 1);
-
-  // Unique constituencies in filtered slice
-  const constMap = new Map();
-  dff.forEach(r => {
-    const key = `${r.Year}_${r.Constituency_No}`;
-    if (!constMap.has(key)) constMap.set(key, r);
-  });
-  const uniqueConsts = [...constMap.values()];
-
-  // 1. KPIs
-  const totalSeats = uniqueConsts.length;
-  const totalElectors = uniqueConsts.reduce((s, r) => s + r.ElectorsNum, 0);
-  const totalValidVotes = uniqueConsts.reduce((s, r) => s + r.ValidVotesNum, 0);
-  const turnouts = uniqueConsts.map(r => r.TurnoutNum).filter(v => v > 0);
-  const avgTurnout = turnouts.length ? turnouts.reduce((a, b) => a + b, 0) / turnouts.length : 0;
-
-  // Turncoat metrics
-  const turncoatCands = dff.filter(r => r.Turncoat_Clean === 'Yes');
-  const turncoatWins = turncoatCands.filter(r => r.PositionNum === 1);
-  const tcStrikeRate = turncoatCands.length ? ((turncoatWins.length / turncoatCands.length) * 100).toFixed(1) : '0.0';
-
-  // Vote share & Swing metrics
-  const avgVotePct = dff.length ? dff.reduce((s, r) => s + r.VoteShareNum, 0) / dff.length : 0;
-  const swingVals = dff.map(r => r.VoteSwing).filter(v => v !== null);
-  const avgSwing = swingVals.length ? swingVals.reduce((a, b) => a + b, 0) / swingVals.length : null;
-
-  // Margins & ENOP
-  const margins = winners.map(r => r.MarginNum).filter(v => v > 0);
-  const avgMargin = margins.length ? margins.reduce((a, b) => a + b, 0) / margins.length : 0;
-  const enops = uniqueConsts.map(r => r.EnopNum).filter(v => v > 0);
-  const avgEnop = enops.length ? enops.reduce((a, b) => a + b, 0) / enops.length : 0;
-
-  document.getElementById('kSeats').textContent = `${totalSeats.toLocaleString()} Seats`;
-  document.getElementById('kElectors').textContent = `Electors: ${Math.round(totalElectors).toLocaleString()}`;
-  document.getElementById('kTurnout').textContent = `${avgTurnout.toFixed(1)}%`;
-  document.getElementById('kValidVotes').textContent = `Valid Votes: ${Math.round(totalValidVotes).toLocaleString()}`;
-  document.getElementById('kTurncoats').textContent = `${turncoatCands.length} Contested / ${turncoatWins.length} Won`;
-  document.getElementById('kTurncoatWinRate').textContent = `Turncoat Strike Rate: ${tcStrikeRate}% (${dff.length} total cands)`;
-  document.getElementById('kAvgVotePct').textContent = `${avgVotePct.toFixed(2)}%`;
-  document.getElementById('kAvgSwing').textContent = avgSwing !== null
-    ? `Avg Swing vs Prev Election: ${avgSwing >= 0 ? '+' : ''}${avgSwing.toFixed(2)}%`
-    : 'Avg Swing: N/A (Base year / IND)';
-  document.getElementById('kMargin').textContent = Math.round(avgMargin).toLocaleString();
-  document.getElementById('kEnop').textContent = `Effective Parties (ENOP): ${avgEnop.toFixed(2)}`;
-
-  // 2. Chart: Party Vote Share % (Top 10)
-  const partyVotes = {};
-  dff.forEach(r => { partyVotes[r.Party] = (partyVotes[r.Party] || 0) + r.VotesNum; });
-  const sumFilteredVotes = Object.values(partyVotes).reduce((a, b) => a + b, 0) || 1;
-  const topVoteParties = Object.entries(partyVotes).sort((a, b) => b[1] - a[1]).slice(0, 10);
-
-  Plotly.newPlot('chartVoteShare', [{
-    x: topVoteParties.map(d => d[0]),
-    y: topVoteParties.map(d => +((d[1] / sumFilteredVotes) * 100).toFixed(2)),
-    text: topVoteParties.map(d => `${((d[1] / sumFilteredVotes) * 100).toFixed(1)}%`),
-    textposition: 'auto',
-    type: 'bar',
-    marker: { color: '#2563eb' }
-  }], {
-    title: 'Party Vote Share % in Filtered Selection (Top 10)',
-    yaxis: { title: 'Vote Share (%)' },
-    margin: { t: 45, b: 45, l: 50, r: 20 }
-  }, { responsive: true });
-
-  // 3. Chart: Seats Won by Party
-  const seatCounts = {};
-  winners.forEach(r => { seatCounts[r.Party] = (seatCounts[r.Party] || 0) + 1; });
-  const topSeatParties = Object.entries(seatCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
-
-  Plotly.newPlot('chartSeats', [{
-    labels: topSeatParties.map(d => d[0]),
-    values: topSeatParties.map(d => d[1]),
-    type: 'pie',
-    hole: 0.42,
-    textinfo: 'label+value+percent'
-  }], {
-    title: 'Constituency Seats Won by Party',
-    margin: { t: 45, b: 20, l: 20, r: 20 }
-  }, { responsive: true });
-
-  // 4. Chart: Election-over-Election Vote Share Change (Swing %) by Party
-  const partySwingAgg = {};
-  dff.forEach(r => {
-    if (r.VoteSwing !== null && r.Party !== 'IND') {
-      if (!partySwingAgg[r.Party]) partySwingAgg[r.Party] = [];
-      partySwingAgg[r.Party].push(r.VoteSwing);
-    }
-  });
-  const swingEntries = Object.entries(partySwingAgg)
-    .map(([party, arr]) => ({
-      party,
-      avgSwing: +(arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2),
-      seatsContested: arr.length
-    }))
-    .filter(d => d.seatsContested >= 1)
-    .sort((a, b) => Math.abs(b.avgSwing) - Math.abs(a.avgSwing))
-    .slice(0, 12);
-
-  Plotly.newPlot('chartVoteSwing', [{
-    x: swingEntries.map(d => `${d.party} (n=${d.seatsContested})`),
-    y: swingEntries.map(d => d.avgSwing),
-    text: swingEntries.map(d => `${d.avgSwing >= 0 ? '+' : ''}${d.avgSwing}%`),
-    textposition: 'outside',
-    type: 'bar',
-    marker: {
-      color: swingEntries.map(d => d.avgSwing >= 0 ? '#10b981' : '#ef4444')
-    }
-  }], {
-    title: 'Avg Constituency Vote Share Change (Δ%) vs. Previous Election by Party',
-    yaxis: { title: 'Avg Vote Share Swing (Percentage Points)', zeroline: true, zerolinewidth: 2 },
-    margin: { t: 50, b: 55, l: 55, r: 20 }
-  }, { responsive: true });
-
-  // 5. Chart: Party Strength Heatmap Across Sub-Regions or Constituencies
-  const selSubRegion = document.getElementById('fSubRegion').value;
-  const selDistrict = document.getElementById('fDistrict').value;
-  // Choose granularity dynamically: if District or SubRegion is selected, show Constituency-level party strength; else Sub-Region level
-  const groupCol = (selDistrict !== 'ALL' || selSubRegion !== 'ALL') ? 'Constituency_Name' : 'Sub_Region';
-  const groupLabel = groupCol === 'Constituency_Name' ? 'Constituency' : 'Sub-Region';
-
-  const top8Parties = topVoteParties.slice(0, 8).map(d => d[0]);
-  const geoUnits = [...new Set(dff.map(r => r[groupCol]))].sort().slice(0, 28);
-
-  const zMatrix = top8Parties.map(party => {
-    return geoUnits.map(unit => {
-      const rows = dff.filter(r => r[groupCol] === unit && r.Party === party);
-      if (!rows.length) return 0;
-      const avgVs = rows.reduce((s, r) => s + r.VoteShareNum, 0) / rows.length;
-      return +avgVs.toFixed(1);
-    });
-  });
-
-  Plotly.newPlot('chartStrengthMatrix', [{
-    z: zMatrix,
-    x: geoUnits,
-    y: top8Parties,
-    type: 'heatmap',
-    colorscale: 'YlGnBu',
-    hovertemplate: `${groupLabel}: %{x}<br>Party: %{y}<br>Avg Vote Share: %{z}%<extra></extra>`
-  }], {
-    title: `Party Strength Matrix: Avg Vote Share % Across ${groupLabel}s`,
-    xaxis: { tickangle: -35 },
-    margin: { t: 50, b: 105, l: 90, r: 30 }
-  }, { responsive: true });
-
-  // 6. Chart: Turncoat Matrix Across Every Election Year
-  const geoFilteredForHistory = fullData.filter(r =>
-    (selSubRegion === 'ALL' || r.Sub_Region === selSubRegion) &&
-    (selDistrict === 'ALL' || r.District_Name === selDistrict) &&
-    (document.getElementById('fConst').value === 'ALL' || r.Constituency_Name === document.getElementById('fConst').value) &&
-    (document.getElementById('fParty').value === 'ALL' || r.Party === document.getElementById('fParty').value)
-  );
-
-  const allYearsSorted = [...new Set(geoFilteredForHistory.map(r => r.Year))].sort((a, b) => Number(a) - Number(b));
-  const tcContestedByYr = allYearsSorted.map(y =>
-    geoFilteredForHistory.filter(r => r.Year === y && r.Turncoat_Clean === 'Yes').length
-  );
-  const tcWonByYr = allYearsSorted.map(y =>
-    geoFilteredForHistory.filter(r => r.Year === y && r.Turncoat_Clean === 'Yes' && r.PositionNum === 1).length
-  );
-
-  Plotly.newPlot('chartTurncoatMatrix', [
-    { x: allYearsSorted, y: tcContestedByYr, name: 'Turncoats Contested', type: 'bar', marker: { color: '#f59e0b' } },
-    { x: allYearsSorted, y: tcWonByYr, name: 'Turncoats Won', type: 'bar', marker: { color: '#1d4ed8' } }
-  ], {
-    title: 'Turncoat Matrix by Election Year (Contested vs. Won)',
-    barmode: 'group',
-    yaxis: { title: 'Number of Candidates' },
-    margin: { t: 45, b: 40, l: 50, r: 20 }
-  }, { responsive: true });
-
-  // 7. Chart: Historical Voter Turnout % Trend
-  const turnoutTrend = allYearsSorted.map(y => {
-    const seen = new Map();
-    geoFilteredForHistory.filter(r => r.Year === y).forEach(r => seen.set(r.Constituency_No, r.TurnoutNum));
-    const vals = [...seen.values()].filter(v => v > 0);
-    return vals.length ? +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2) : null;
-  });
-
-  Plotly.newPlot('chartTurnoutTrend', [{
-    x: allYearsSorted,
-    y: turnoutTrend,
-    mode: 'lines+markers+text',
-    text: turnoutTrend.map(v => v ? `${v}%` : ''),
-    textposition: 'top center',
-    line: { color: '#059669', width: 3 },
-    marker: { size: 8 }
-  }], {
-    title: 'Voter Turnout % Trajectory Across Assembly Elections',
-    yaxis: { title: 'Avg Turnout (%)', range: [45, 95] },
-    margin: { t: 45, b: 40, l: 50, r: 20 }
-  }, { responsive: true });
-
-  // 8. Chart: Constituency-Wise Candidate Vote % or Winner vs Runner-Up Vote Share Comparison
-  const selConst = document.getElementById('fConst').value;
-  if (selConst !== 'ALL') {
-    const topCands = [...dff].sort((a, b) => b.VotesNum - a.VotesNum).slice(0, 12);
-    Plotly.newPlot('chartConstBreakdown', [{
-      x: topCands.map(c => `${c.Candidate} (${c.Party} - ${c.Year})`),
-      y: topCands.map(c => c.VoteShareNum),
-      text: topCands.map(c => `${c.VoteShareNum.toFixed(1)}%`),
-      textposition: 'auto',
-      type: 'bar',
-      marker: { color: topCands.map(c => c.PositionNum === 1 ? '#10b981' : '#6366f1') }
-    }], {
-      title: `Candidate-Level Vote Share % in ${selConst}`,
-      yaxis: { title: 'Vote Share (%)' },
-      margin: { t: 45, b: 105, l: 50, r: 20 }
-    }, { responsive: true });
-  } else {
-    const sampleConsts = [...uniqueConsts]
-      .sort((a, b) => b.MarginPctNum - a.MarginPctNum)
-      .slice(0, 20);
-
-    const winShares = sampleConsts.map(c => {
-      const w = dff.find(r => r.Year === c.Year && r.Constituency_No === c.Constituency_No && r.PositionNum === 1);
-      return w ? w.VoteShareNum : 0;
-    });
-    const runnerShares = sampleConsts.map(c => {
-      const r2 = dff.find(r => r.Year === c.Year && r.Constituency_No === c.Constituency_No && r.PositionNum === 2);
-      return r2 ? r2.VoteShareNum : 0;
-    });
-
-    Plotly.newPlot('chartConstBreakdown', [
-      { x: sampleConsts.map(c => `${c.Constituency_Name} (${c.Year})`), y: winShares, name: 'Winner Vote %', type: 'bar', marker: { color: '#10b981' } },
-      { x: sampleConsts.map(c => `${c.Constituency_Name} (${c.Year})`), y: runnerShares, name: 'Runner-Up Vote %', type: 'bar', marker: { color: '#94a3b8' } }
-    ], {
-      title: 'Constituency Voting Split: Winner vs. Runner-Up Vote Share % (Top 20 by Victory Margin)',
-      barmode: 'group',
-      yaxis: { title: 'Vote Share (%)' },
-      margin: { t: 45, b: 105, l: 50, r: 20 }
-    }, { responsive: true });
-  }
-
-  // 9. Populate Master Table
-  const sortedRows = [...dff].sort((a, b) =>
-    b.YearNum - a.YearNum ||
-    Number(a.Constituency_No) - Number(b.Constituency_No) ||
-    a.PositionNum - b.PositionNum
-  );
-
-  document.getElementById('tableCount').textContent =
-    `Displaying top ${Math.min(150, sortedRows.length)} of ${sortedRows.length.toLocaleString()} matching records`;
-
-  document.getElementById('tableBody').innerHTML = sortedRows.slice(0, 150).map(r => {
-    let swingHtml = '<span class="swing-neu">—</span>';
-    if (r.VoteSwing !== null) {
-      const cls = r.VoteSwing > 0 ? 'swing-pos' : (r.VoteSwing < 0 ? 'swing-neg' : 'swing-neu');
-      const arrow = r.VoteSwing > 0 ? '▲ +' : (r.VoteSwing < 0 ? '▼ ' : '');
-      swingHtml = `<span class="${cls}">${arrow}${r.VoteSwing.toFixed(2)}%</span>`;
-    }
-
-    const flags = [];
-    if (r.Turncoat_Clean === 'Yes') flags.push('<span class="badge badge-tc">Turncoat</span>');
-    if (r.Incumbent_Clean === 'Yes') flags.push('<span class="badge badge-inc">Incumbent</span>');
-
-    return `
-      <tr>
-        <td><strong>${r.Year}</strong></td>
-        <td><span class="badge ${r.PositionNum === 1 ? 'badge-win' : ''}">#${r.PositionNum}</span></td>
-        <td><strong>${r.Constituency_Name}</strong></td>
-        <td>${r.District_Name}</td>
-        <td>${r.Sub_Region}</td>
-        <td>${r.Constituency_Type}</td>
-        <td>${r.Candidate}</td>
-        <td><strong>${r.Party}</strong></td>
-        <td>${r.VotesNum.toLocaleString()}</td>
-        <td><strong>${r.VoteShareNum.toFixed(2)}%</strong></td>
-        <td>${r.PrevVoteShare !== null ? r.PrevVoteShare.toFixed(2) + '%' : '—'}</td>
-        <td>${swingHtml}</td>
-        <td>${r.MarginNum.toLocaleString()}</td>
-        <td>${r.TurnoutNum.toFixed(1)}%</td>
-        <td>${flags.join(' ') || '—'}</td>
-        <td>${r.MyNeta_education} • ${r.TCPD_Prof_Main}</td>
-      </tr>
-    `;
-  }).join('');
-}
-
-// Event Listeners
-filterConfigs.forEach(cfg => {
-  document.getElementById(cfg.id).addEventListener('change', () => {
-    updateCascadingOptions();
-    renderDashboard();
-  });
-});
-
-document.getElementById('searchInput').addEventListener('input', renderDashboard);
-document.getElementById('minVotePctInput').addEventListener('input', renderDashboard);
-
-document.getElementById('resetBtn').addEventListener('click', () => {
-  filterConfigs.forEach(cfg => { document.getElementById(cfg.id).value = 'ALL'; });
-  document.getElementById('searchInput').value = '';
-  document.getElementById('minVotePctInput').value = '';
-  updateCascadingOptions();
-  const yearEl = document.getElementById('fYear');
-  if (yearEl.options.length > 1) yearEl.selectedIndex = 1;
-  updateCascadingOptions();
-  renderDashboard();
-});
-
-document.getElementById('exportBtn').addEventListener('click', () => {
-  if (!currentFiltered.length) return;
-  const exportCols = [
-    'Year', 'Constituency_No', 'Constituency_Name', 'Constituency_Type', 'District_Name', 'Sub_Region',
-    'Position', 'Candidate', 'Party', 'Votes', 'Vote_Share_Percentage', 'PrevVoteShare', 'VoteSwing',
-    'Margin', 'Margin_Percentage', 'Turnout_Percentage', 'Turncoat', 'Incumbent', 'Sex', 'MyNeta_education', 'TCPD_Prof_Main'
-  ];
-  const csv = Papa.unparse(currentFiltered.map(r => {
-    const obj = {};
-    exportCols.forEach(c => { obj[c] = r[c] ?? ''; });
-    return obj;
-  }));
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `Punjab_Elections_Filtered_${new Date().toISOString().slice(0,10)}.csv`;
-  link.click();
-});
-
-// Load & Decompress TCPD_AE_Punjab_2026-5-23.csv.gz
-async function initDashboard() {
-  const banner = document.getElementById('statusBanner');
-  try {
-    const res = await fetch(FILE_NAME);
-    if (!res.ok) throw new Error(`HTTP ${res.status} - Could not locate ${FILE_NAME}`);
-    const buf = await res.arrayBuffer();
-    const csvText = pako.ungzip(new Uint8Array(buf), { to: 'string' });
-
-    Papa.parse(csvText, {
-      header: true,
-      skipEmptyLines: true,
-      complete: parsed => {
-        fullData = enrichDataset(parsed.data);
-        banner.style.background = '#dcfce7';
-        banner.style.color = '#166534';
-        banner.style.borderColor = '#86efac';
-        banner.textContent = `✅ Connected to ${FILE_NAME} • ${fullData.length.toLocaleString()} candidate records indexed with election-over-election swing metrics.`;
-
-        updateCascadingOptions();
-        // Default to latest election year (2022)
-        const yearEl = document.getElementById('fYear');
-        if (yearEl.options.length > 1) yearEl.selectedIndex = 1;
-        updateCascadingOptions();
-        renderDashboard();
-      }
-    });
-  } catch (err) {
-    banner.style.background = '#fee2e2';
-    banner.style.color = '#991b1b';
-    banner.style.borderColor = '#fca5a5';
-    banner.textContent = `❌ Error: ${err.message}. Make sure index.html and ${FILE_NAME} are in the same repository directory.`;
-  }
-}
-
-initDashboard();
-</script>
-</body>
-</html>
+    <!-- STEP 4: TOP 4 CANDIDATES DETAILS
