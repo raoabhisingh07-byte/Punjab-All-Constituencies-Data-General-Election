@@ -335,4 +335,309 @@
       <div id="constituencyGrid" class="constituency-grid"></div>
     </section>
 
-    <!-- STEP 4: TOP 4 CANDIDATES DETAILS
+    <!-- STEP 4: TOP 4 CANDIDATES DETAILS -->
+    <section id="resultsSection" class="step-section" style="display:none;">
+      <div class="step-title">Step 4: Top 4 Candidates &amp; Election Breakdown</div>
+      <div id="resultsPanel" class="results-panel"></div>
+    </section>
+  </div>
+
+  <script>
+    // Update this path if your .csv.gz file is inside a subfolder like 'data/TCPD_AE_Punjab_2026-5-23.csv.gz'
+    const CSV_GZ_PATH = "TCPD_AE_Punjab_2026-5-23.csv.gz";
+
+    // Punjab Region -> District Mapping (Covers both current 23 districts & historical TCPD district names)
+    const REGION_DISTRICTS = {
+      "Majha": ["AMRITSAR", "GURDASPUR", "PATHANKOT", "TARN TARAN"],
+      "Doaba": ["JALANDHAR", "HOSHIARPUR", "KAPURTHALA", "SHAHEED BHAGAT SINGH NAGAR", "NAWANSHAHR"],
+      "Malwa": [
+        "LUDHIANA", "PATIALA", "SANGRUR", "BATHINDA", "FIROZPUR", "FAZILKA",
+        "MOGA", "SRI MUKTSAR SAHIB", "MUKTSAR", "FARIDKOT", "MANSA",
+        "BARNALA", "FATEHGARH SAHIB", "RUPNAGAR", "ROPAR",
+        "SAHIBZADA AJIT SINGH NAGAR", "SAS NAGAR", "MOHALI", "MALERKOTLA"
+      ]
+    };
+
+    let rawRecords = [];
+    let selectedRegion = null;
+    let selectedDistrict = null;
+
+    // Normalize district name helper
+    function normalizeDistrict(name) {
+      if (!name) return "UNKNOWN";
+      return name.trim().toUpperCase();
+    }
+
+    function getRegionForDistrict(distUpper) {
+      for (const [region, list] of Object.entries(REGION_DISTRICTS)) {
+        if (list.includes(distUpper)) return region;
+      }
+      return "Malwa"; // Default fallback for legacy sub-divisions
+    }
+
+    // Fetch and decompress .csv.gz on page load
+    async function initDashboard() {
+      const statusEl = document.getElementById("statusBar");
+      try {
+        const response = await fetch(CSV_GZ_PATH);
+        if (!response.ok) throw new Error(`HTTP ${response.status} — Could not fetch ${CSV_GZ_PATH}`);
+
+        const buffer = await response.arrayBuffer();
+        const uint8 = new Uint8Array(buffer);
+        // Decompress if gzipped (magic bytes 0x1f 0x8b), otherwise decode plain text
+        const csvText = (uint8[0] === 0x1f && uint8[1] === 0x8b)
+          ? pako.ungzip(uint8, { to: "string" })
+          : new TextDecoder("utf-8").decode(uint8);
+
+        parseCSVData(csvText);
+      } catch (err) {
+        statusEl.innerHTML = `
+          <strong>Auto-load notice:</strong> Could not load <code>${CSV_GZ_PATH}</code> automatically (${err.message}). 
+          Use the <strong>Manual CSV / .gz</strong> picker in the top-right to load the file directly.
+        `;
+      }
+    }
+
+    // Manual file upload fallback (works locally without a server too)
+    document.getElementById("localFile").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        const uint8 = new Uint8Array(evt.target.result);
+        const csvText = (uint8[0] === 0x1f && uint8[1] === 0x8b)
+          ? pako.ungzip(uint8, { to: "string" })
+          : new TextDecoder("utf-8").decode(uint8);
+        parseCSVData(csvText);
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    function parseCSVData(csvText) {
+      const statusEl = document.getElementById("statusBar");
+      statusEl.textContent = "Parsing election records...";
+
+      Papa.parse(csvText, {
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          rawRecords = results.data.map(row => {
+            const dist = normalizeDistrict(row.District_Name || row.DISTRICT_NAME || "");
+            return {
+              year: String(row.Year || row.YEAR || "").trim(),
+              assemblyNo: String(row.Assembly_No || "").trim(),
+              acNo: String(row.Constituency_No || row.AC_No || "").trim(),
+              acName: String(row.Constituency_Name || row.AC_Name || "").trim(),
+              acType: String(row.Constituency_Type || "GEN").trim(),
+              district: dist,
+              region: getRegionForDistrict(dist),
+              position: parseInt(row.Position, 10) || 999,
+              candidate: String(row.Candidate || "Unknown").trim(),
+              party: String(row.Party || "IND").trim(),
+              votes: parseInt(row.Votes, 10) || 0,
+              voteShare: parseFloat(row.Vote_Share_Percentage) || 0,
+              validVotes: parseInt(row.Valid_Votes, 10) || 0,
+              turnout: parseFloat(row.Turnout_Percentage) || 0,
+              margin: parseInt(row.Margin, 10) || 0,
+              marginPct: parseFloat(row.Margin_Percentage) || 0,
+              sex: String(row.Sex || "").trim(),
+              incumbent: String(row.Incumbent || "").trim()
+            };
+          }).filter(r => r.year && r.acName);
+
+          const uniqueYears = [...new Set(rawRecords.map(r => r.year))].sort();
+          statusEl.innerHTML = `
+            Loaded <strong>${rawRecords.length.toLocaleString()}</strong> candidate records across 
+            <strong>${uniqueYears.length}</strong> Punjab Assembly elections (${uniqueYears[0]} – ${uniqueYears[uniqueYears.length - 1]}).
+          `;
+          renderRegions();
+        }
+      });
+    }
+
+    // STEP 1: Render Region Cards
+    function renderRegions() {
+      const section = document.getElementById("regionSection");
+      const grid = document.getElementById("regionGrid");
+      section.style.display = "block";
+      grid.innerHTML = "";
+
+      ["Majha", "Doaba", "Malwa"].forEach(region => {
+        const regionRows = rawRecords.filter(r => r.region === region);
+        const districts = [...new Set(regionRows.map(r => r.district))];
+        const constituencies = [...new Set(regionRows.map(r => r.acName))];
+
+        const btn = document.createElement("button");
+        btn.className = "region-btn";
+        btn.innerHTML = `
+          <h3>${region}</h3>
+          <span>${districts.length} Districts &bull; ${constituencies.length} Constituencies</span>
+        `;
+        btn.onclick = () => {
+          document.querySelectorAll(".region-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          selectedRegion = region;
+          selectedDistrict = null;
+          document.getElementById("constituencySection").style.display = "none";
+          document.getElementById("resultsSection").style.display = "none";
+          renderDistricts(region);
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    // STEP 2: Render Districts in Green Index Slots
+    function renderDistricts(region) {
+      const section = document.getElementById("districtSection");
+      const grid = document.getElementById("districtGrid");
+      section.style.display = "block";
+      grid.innerHTML = "";
+
+      const regionRows = rawRecords.filter(r => r.region === region);
+      const districts = [...new Set(regionRows.map(r => r.district))].sort();
+
+      districts.forEach(dist => {
+        const distRows = regionRows.filter(r => r.district === dist);
+        const acCount = new Set(distRows.map(r => r.acName)).size;
+
+        const slot = document.createElement("button");
+        slot.className = "district-slot";
+        slot.innerHTML = `
+          <span class="dist-name">${dist}</span>
+          <span class="dist-meta">${acCount} Constituencies</span>
+        `;
+        slot.onclick = () => {
+          document.querySelectorAll(".district-slot").forEach(s => s.classList.remove("active"));
+          slot.classList.add("active");
+          selectedDistrict = dist;
+          document.getElementById("resultsSection").style.display = "none";
+          renderConstituencies(dist);
+        };
+        grid.appendChild(slot);
+      });
+
+      section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // STEP 3: Render Constituencies with Election Year Dropdowns
+    function renderConstituencies(district) {
+      const section = document.getElementById("constituencySection");
+      const grid = document.getElementById("constituencyGrid");
+      section.style.display = "block";
+      grid.innerHTML = "";
+
+      const distRows = rawRecords.filter(r => r.district === district);
+      // Group rows by Constituency Name
+      const acMap = new Map();
+      distRows.forEach(r => {
+        if (!acMap.has(r.acName)) {
+          acMap.set(r.acName, { acNo: r.acNo, acType: r.acType, years: new Set() });
+        }
+        acMap.get(r.acName).years.add(r.year);
+      });
+
+      // Sort constituencies by AC number if numeric, else alphabetically
+      const sortedACs = [...acMap.entries()].sort((a, b) => {
+        const numA = parseInt(a[1].acNo, 10) || 9999;
+        const numB = parseInt(b[1].acNo, 10) || 9999;
+        return numA !== numB ? numA - numB : a[0].localeCompare(b[0]);
+      });
+
+      sortedACs.forEach(([acName, info]) => {
+        const yearsList = [...info.years].sort((a, b) => Number(b) - Number(a)); // Latest year first
+
+        const card = document.createElement("div");
+        card.className = "ac-card";
+
+        const optionsHtml = yearsList
+          .map(yr => `<option value="${yr}">${yr} Assembly Election</option>`)
+          .join("");
+
+        card.innerHTML = `
+          <div class="ac-header">
+            <span class="ac-name">${acName}</span>
+            <span class="ac-no">AC #${info.acNo || "-"} (${info.acType})</span>
+          </div>
+          <select class="year-dropdown" aria-label="Select election year for ${acName}">
+            <option value="" disabled selected>Select Election Year (${yearsList.length} held)...</option>
+            ${optionsHtml}
+          </select>
+        `;
+
+        const selectEl = card.querySelector("select");
+        selectEl.addEventListener("change", (e) => {
+          document.querySelectorAll(".ac-card").forEach(c => c.classList.remove("active"));
+          // Reset other dropdowns visually to keep focus clear
+          document.querySelectorAll(".year-dropdown").forEach(sel => {
+            if (sel !== selectEl) sel.selectedIndex = 0;
+          });
+          card.classList.add("active");
+          renderTop4Candidates(district, acName, e.target.value);
+        });
+
+        grid.appendChild(card);
+      });
+
+      section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // STEP 4: Display Top 4 Candidates for Selected Constituency & Year
+    function renderTop4Candidates(district, acName, year) {
+      const section = document.getElementById("resultsSection");
+      const panel = document.getElementById("resultsPanel");
+      section.style.display = "block";
+
+      const matches = rawRecords
+        .filter(r => r.district === district && r.acName === acName && r.year === year)
+        .sort((a, b) => a.position - b.position);
+
+      const top4 = matches.slice(0, 4);
+      const leader = top4[0] || {};
+
+      const cardsHtml = top4.map((c, idx) => {
+        const rank = idx + 1;
+        const barWidth = Math.min(100, Math.max(2, c.voteShare));
+        const incumbentTag = c.incumbent === "TRUE" || c.incumbent === "1" ? " &bull; Incumbent" : "";
+
+        return `
+          <div class="candidate-card rank-${rank}">
+            <span class="rank-badge">#${rank} ${rank === 1 ? "WINNER" : rank === 2 ? "RUNNER-UP" : "CANDIDATE"}</span>
+            <div class="cand-name">${c.candidate}</div>
+            <div class="cand-party">${c.party}${incumbentTag}</div>
+            <div class="vote-bar-bg">
+              <div class="vote-bar-fill" style="width: ${barWidth}%;"></div>
+            </div>
+            <div class="cand-stats">
+              <span>Votes: <strong>${c.votes.toLocaleString()}</strong></span>
+              <span>Share: <strong>${c.voteShare.toFixed(2)}%</strong></span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      panel.innerHTML = `
+        <div class="results-header">
+          <div>
+            <h2 style="font-size:1.3rem;">${acName} &mdash; ${year} Election</h2>
+            <span class="subtitle">${selectedRegion} Region &bull; ${district} District</span>
+          </div>
+          <div class="meta-pills">
+            <span class="pill">Total Candidates: <strong>${matches.length}</strong></span>
+            <span class="pill">Valid Votes: <strong>${(leader.validVotes || 0).toLocaleString()}</strong></span>
+            <span class="pill">Turnout: <strong>${leader.turnout ? leader.turnout.toFixed(2) + "%" : "N/A"}</strong></span>
+            <span class="pill">Victory Margin: <strong>${(leader.margin || 0).toLocaleString()} (${(leader.marginPct || 0).toFixed(2)}%)</strong></span>
+          </div>
+        </div>
+        <div class="candidates-grid">
+          ${cardsHtml || "<p>No candidate records found for this selection.</p>"}
+        </div>
+      `;
+
+      section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    // Boot dashboard
+    initDashboard();
+  </script>
+</body>
+</html>
